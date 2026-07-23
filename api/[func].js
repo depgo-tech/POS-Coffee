@@ -4,46 +4,45 @@ const { createClient } = require('@supabase/supabase-js');
 let _supabase;
 function getSupabase() {
   if (!_supabase) {
-    _supabase = createClient(
-      process.env.SUPABASE_URL,
-      process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY
-    );
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY;
+    if (!url || !key) {
+      throw new Error("SUPABASE_URL atau SUPABASE_KEY belum diset di Vercel Environment Variables.");
+    }
+    _supabase = createClient(url, key);
   }
   return _supabase;
 }
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,PATCH,OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
-
 function send(res, data, status = 200) {
-  Object.entries(CORS).forEach(([k, v]) => res.setHeader(k, v));
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,PATCH,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   return res.status(status).json(data);
 }
 
-function parseBody(req) {
-  return new Promise((resolve) => {
-    let body = '';
-    req.on('data', (c) => (body += c));
-    req.on('end', () => {
-      try { resolve(JSON.parse(body || '{}')); }
-      catch { resolve({}); }
-    });
-  });
+// Vercel otomatis parse body JSON, jadi kita ambil dari req.body
+function getBody(req) {
+  if (req.body && typeof req.body === 'object') return req.body;
+  if (typeof req.body === 'string') {
+    try { return JSON.parse(req.body); } catch { return {}; }
+  }
+  return {};
 }
 
 module.exports = async (req, res) => {
   if (req.method === 'OPTIONS') {
-    Object.entries(CORS).forEach(([k, v]) => res.setHeader(k, v));
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,PATCH,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     return res.status(204).end();
   }
 
-  const { func } = req.query;
-  const sb = getSupabase();
-
   try {
+    const sb = getSupabase();
+    const { func } = req.query;
+    const body = getBody(req);
+
     // ==================== MENU ====================
     if (func === 'menu') {
       if (req.method === 'GET') {
@@ -65,7 +64,6 @@ module.exports = async (req, res) => {
       }
 
       if (req.method === 'POST') {
-        const body = await parseBody(req);
         const { menu, variant_groups, addon_ids } = body;
         const { data, error } = await sb.from('menu_items').insert({
           category_id: menu.category_id,
@@ -97,7 +95,6 @@ module.exports = async (req, res) => {
       }
 
       if (req.method === 'PUT') {
-        const body = await parseBody(req);
         const { id, ...updates } = body;
         const { data, error } = await sb.from('menu_items').update(updates).eq('id', id).select().single();
         if (error) return send(res, { error: error.message }, 400);
@@ -120,13 +117,11 @@ module.exports = async (req, res) => {
         return send(res, { data });
       }
       if (req.method === 'POST') {
-        const body = await parseBody(req);
         const { data, error } = await sb.from('categories').insert(body).select().single();
         if (error) return send(res, { error: error.message }, 400);
         return send(res, { data });
       }
       if (req.method === 'PUT') {
-        const body = await parseBody(req);
         const { id, ...updates } = body;
         const { data, error } = await sb.from('categories').update(updates).eq('id', id).select().single();
         if (error) return send(res, { error: error.message }, 400);
@@ -148,13 +143,11 @@ module.exports = async (req, res) => {
         return send(res, { data });
       }
       if (req.method === 'POST') {
-        const body = await parseBody(req);
         const { data, error } = await sb.from('addons').insert(body).select().single();
         if (error) return send(res, { error: error.message }, 400);
         return send(res, { data });
       }
       if (req.method === 'PUT') {
-        const body = await parseBody(req);
         const { id, ...updates } = body;
         const { data, error } = await sb.from('addons').update(updates).eq('id', id).select().single();
         if (error) return send(res, { error: error.message }, 400);
@@ -176,13 +169,11 @@ module.exports = async (req, res) => {
         return send(res, { data });
       }
       if (req.method === 'POST') {
-        const body = await parseBody(req);
         const { data, error } = await sb.from('tables').insert(body).select().single();
         if (error) return send(res, { error: error.message }, 400);
         return send(res, { data });
       }
       if (req.method === 'PUT') {
-        const body = await parseBody(req);
         const { id, ...updates } = body;
         const { data, error } = await sb.from('tables').update(updates).eq('id', id).select().single();
         if (error) return send(res, { error: error.message }, 400);
@@ -213,7 +204,6 @@ module.exports = async (req, res) => {
       }
 
       if (req.method === 'POST') {
-        const body = await parseBody(req);
         const { order, items } = body;
         const orderStatus = order.status || 'completed';
 
@@ -273,7 +263,6 @@ module.exports = async (req, res) => {
       }
 
       if (req.method === 'PUT') {
-        const body = await parseBody(req);
         const { id, ...updates } = body;
         const { data, error } = await sb.from('orders').update(updates).eq('id', id).select().single();
         if (error) return send(res, { error: error.message }, 400);
@@ -304,13 +293,11 @@ module.exports = async (req, res) => {
         return send(res, { data });
       }
       if (req.method === 'POST') {
-        const body = await parseBody(req);
         const { data, error } = await sb.from('raw_materials').insert(body).select().single();
         if (error) return send(res, { error: error.message }, 400);
         return send(res, { data });
       }
       if (req.method === 'PUT') {
-        const body = await parseBody(req);
         const { id, ...updates } = body;
         const prev = await sb.from('raw_materials').select('stock').eq('id', id).single();
         const { data, error } = await sb.from('raw_materials').update(updates).eq('id', id).select().single();
@@ -342,7 +329,6 @@ module.exports = async (req, res) => {
         return send(res, { data });
       }
       if (req.method === 'POST') {
-        const body = await parseBody(req);
         const arr = Array.isArray(body) ? body : [body];
         const { data, error } = await sb.from('recipes').upsert(arr, { onConflict: 'menu_id,material_id' }).select();
         if (error) return send(res, { error: error.message }, 400);
@@ -414,11 +400,16 @@ module.exports = async (req, res) => {
         if (error) return send(res, { error: error.message }, 400);
         return send(res, { data });
       }
+      if (req.method === 'POST') {
+        const { data, error } = await sb.from('stock_transactions').insert(body).select().single();
+        if (error) return send(res, { error: error.message }, 400);
+        return send(res, { data });
+      }
     }
 
     return send(res, { error: 'Endpoint not found', func }, 404);
   } catch (e) {
-    return send(res, { error: e.message, stack: e.stack }, 500);
+    return send(res, { error: e.message }, 500);
   }
 };
 
